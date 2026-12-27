@@ -1,0 +1,7 @@
+{
+  "name": "draft_host",
+  "description": "Draft native messaging bridge",
+  "path": "shim.exe",
+  "type": "stdio",
+  "allowed_extensions": ["draft@local.dev"]
+}

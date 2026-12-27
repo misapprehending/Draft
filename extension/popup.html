@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Draft · Downloads</title>
+<link rel="stylesheet" href="style.css"><script defer src="ui.js"></script></head>
+<body class="popup"><main>
+<header><img src="draft.svg" width="36" height="36" alt=""><strong>Draft</strong>
+<button id="view">Open dashboard ↗</button></header>
+<section class="total"><div><small id="label">DOWNLOADS</small><h1 id="speed">Connecting…</h1></div><span id="count"></span></section>
+<div id="message" role="status"></div>
+<canvas width="900" height="116" hidden aria-label="Combined transfer speed over the last minute"></canvas>
+<div id="jobs"></div>
+<aside hidden><h2>Transfer settings</h2><form><div id="fields"></div>
+<button type="submit">Save settings</button> <small>Worker, delay and rate changes apply on next start.</small></form>
+<h2 id="historyTitle">Recent downloads</h2><div id="history"></div></aside>
+</main></body></html>

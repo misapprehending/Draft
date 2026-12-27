@@ -1,0 +1,26 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f5;color:#163932;font:14px/1.5 "Segoe UI",sans-serif}
+main{max-width:920px;margin:auto;padding:32px 24px}
+.popup{width:388px}.popup main{padding:18px}.popup #jobs{max-height:340px;overflow:auto}
+header,.total,.line{display:flex;align-items:center;gap:10px}
+header strong{font-size:23px;letter-spacing:-1px}
+header button,.total span,.line small{margin-left:auto}
+button,input{font:inherit;border:1px solid #cbdad5;border-radius:8px;background:white;color:#15483c;padding:6px 11px}
+button{cursor:pointer;font-weight:600}button:hover{background:#dff5eb}
+.total{margin-top:22px;background:#103c38;color:white;border-radius:16px;padding:20px}
+.total span,small{font-size:12px;color:#526f67;white-space:nowrap}
+.total small,.total span{color:#92efd2;letter-spacing:1px}
+h1{font-size:28px;letter-spacing:-1px;line-height:1.2;margin:4px 0}
+h2{font-size:18px;margin:24px 0 10px}
+article,form,canvas{background:white;border:1px solid #dfe7e3;border-radius:14px;margin:12px 0 0;padding:16px;width:100%}
+b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+progress{display:block;width:100%;height:7px;border:none;margin:12px 0;background:#e8efeb;border-radius:6px;overflow:hidden}
+progress::-moz-progress-bar{background:#138065}
+.chunks{display:flex;gap:5px}.chunks progress{margin-top:0;height:4px}
+article button{font-size:12px;padding:4px 9px}
+#fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+input{width:100%;margin-top:5px}
+#message:not(:empty){padding:10px;color:#953c26}
+.empty{text-align:center;padding:24px;color:#526f67}
+.popup .line{flex-wrap:wrap}.popup .line b{max-width:210px}
+canvas{padding:8px}
