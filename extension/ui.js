@@ -9,7 +9,7 @@ const options = {
   LimitKiB:["KiB/s per file · 0 = off",0,10000000]
 };
 let advanced = false, previous = new Map(), last = performance.now(), busy = false;
-const call = args => browser.runtime.sendNativeMessage("draft_host",{Private:privateWindow,...args});
+const call = args => send({Private:privateWindow,...args});
 function el(tag, parent, text, cls) {
   const node = document.createElement(tag);
   if (text !== undefined) node.textContent = text;
@@ -101,7 +101,7 @@ async function refresh() {
 
 $("#view").onclick=async () => {
   if (popup) {
-    await browser.tabs.create({url:browser.runtime.getURL("dashboard.html")});
+    await api.tabs.create({url:api.runtime.getURL("dashboard.html")});
     window.close(); return;
   }
   advanced=!advanced;
@@ -114,7 +114,7 @@ $("form").onsubmit=e=>{
   const Settings=Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k,Number(v)]));
   action({Op:"settings",Settings});
 };
-browser.windows.getCurrent().then(win => {
+api.windows.getCurrent().then(win => {
   privateWindow = win.incognito;
   if (privateWindow) {
     $("#label").textContent="PRIVATE DOWNLOADS";

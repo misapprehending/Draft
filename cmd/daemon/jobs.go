@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,11 +21,11 @@ type config struct {
 	Owner     string `json:"owner_sid"`
 }
 type request struct {
-	Op, ID, Name string
-	Private      bool
-	Size         int64
-	Source       dl.Source
-	Settings     dl.Settings
+	Op, ID, Name, Profile string
+	Private               bool
+	Size                  int64
+	Source                dl.Source
+	Settings              dl.Settings
 }
 type view struct {
 	ID, Name, State string
@@ -37,6 +38,7 @@ type job struct {
 	remote  dl.Remote
 	dir     string
 	private bool
+	profile string
 	token   windows.Token
 	stop    context.CancelFunc
 	expires time.Time
@@ -60,6 +62,13 @@ type response struct {
 }
 
 func fail(msg string) response { return response{Error: msg} }
+
+var validProfile = regexp.MustCompile("^(chrome|firefox)/[a-f0-9]{32}$")
+
+// Keep profile ownership independent of source credentials, which can be cleared.
+func (j *job) visible(r request) bool {
+	return j.private == r.Private && j.profile == r.Profile
+}
 
 var validID = regexp.MustCompile("^[a-f0-9]{32}$")
 
@@ -111,7 +120,7 @@ func (m *manager) prepare(r request, t windows.Token) response {
 			return fail("User token unavailable")
 		}
 	}
-	j := &job{view: view{ID: r.ID, Name: r.Name, State: "ready", Size: remote.Size}, src: r.Source, remote: remote, private: r.Private, dir: dir, token: token, expires: time.Now().Add(time.Minute)}
+	j := &job{view: view{ID: r.ID, Name: r.Name, State: "ready", Size: remote.Size}, src: r.Source, remote: remote, private: r.Private, profile: r.Profile, dir: dir, token: token, expires: time.Now().Add(time.Minute)}
 	m.jobs = append(m.jobs, j)
 	return response{OK: true, State: j.State}
 }
@@ -130,6 +139,16 @@ func (m *manager) remove(j *job, clean bool) {
 	}
 }
 func (m *manager) handle(r request, t windows.Token) response {
+	// Distinct operation names prevent old services from handling scoped jobs
+	// as globally visible private transfers.
+	if r.Private {
+		if !strings.HasPrefix(r.Op, "private/") || !validProfile.MatchString(r.Profile) {
+			return fail("Private profile required")
+		}
+		r.Op = strings.TrimPrefix(r.Op, "private/")
+	} else if r.Profile != "" {
+		return fail("Unexpected profile")
+	}
 	if r.Op == "prepare" {
 		return m.prepare(r, t)
 	}
@@ -147,7 +166,7 @@ func (m *manager) handle(r request, t windows.Token) response {
 		return out
 	case "list":
 		for _, j := range m.jobs {
-			if j.private == r.Private && j.State != "ready" {
+			if j.visible(r) && j.State != "ready" {
 				out.Jobs = append(out.Jobs, j.view)
 			}
 		}
@@ -156,11 +175,11 @@ func (m *manager) handle(r request, t windows.Token) response {
 		}
 		return out
 	}
-	if deadline, ok := m.completed[r.ID]; ok && time.Now().Before(deadline) && (r.Op == "status" || r.Op == "commit") {
+	if deadline, ok := m.completed[r.Profile+":"+r.ID]; ok && time.Now().Before(deadline) && (r.Op == "status" || r.Op == "commit") {
 		return response{OK: true, State: "complete"}
 	}
 	j := m.find(r.ID)
-	if j == nil || j.private != r.Private {
+	if j == nil || !j.visible(r) {
 		return fail("Unknown job")
 	}
 	switch r.Op {
@@ -258,7 +277,7 @@ func (m *manager) run(ctx context.Context, j *job, s dl.Settings) {
 	m.running--
 	switch {
 	case e == nil:
-		m.completed[j.ID] = time.Now().Add(time.Minute)
+		m.completed[j.profile+":"+j.ID] = time.Now().Add(time.Minute)
 		j.State = "complete"
 		j.Name = name
 		j.Done = j.Size

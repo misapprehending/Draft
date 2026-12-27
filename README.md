@@ -1,6 +1,6 @@
 # Draft
 
-Draft moves large Firefox downloads to a Windows 11 service. Independent connections give an Omada ER605 several flows to distribute. The router chooses the WAN for each flow. Combined throughput is not guaranteed.
+Draft moves large Chrome and Firefox downloads to a Windows 11 service. Independent connections give an Omada ER605 several flows to distribute. The router chooses the WAN for each flow. Combined throughput is not guaranteed.
 
 ## Build and test
 
@@ -19,7 +19,7 @@ The build runs `go test ./...` and produces `dist\daemon.exe` and `dist\shim.exe
 
 ## Install
 
-Use **64-bit elevated PowerShell under the same Windows account that runs Firefox**. The installer records that account's SID and registers HKCU. Build from trusted source first. Downloads must exist. Use fixed local NTFS directories without junctions or mapped drives. Run one of these commands.
+Use **64-bit elevated PowerShell under the same Windows account that runs Chrome or Firefox**. The installer records that account's SID and registers HKCU. Build from trusted source first. Downloads must exist. Use fixed local NTFS directories without junctions or mapped drives. Run one of these commands.
 
 ```powershell
 .\installer\install.ps1
@@ -27,15 +27,28 @@ Use **64-bit elevated PowerShell under the same Windows account that runs Firefo
 .\installer\install.ps1 -StagingDir 'D:\Draft\staging' -DownloadsDir 'C:\Users\Example\Downloads'
 ```
 
-The installer copies the binaries into Program Files, creates the automatic LocalSystem service DraftService, and registers the absolute native manifest path as the default value of `HKCU\Software\Mozilla\NativeMessagingHosts\draft_host`. Only `draft@local.dev` is listed in the manifest. The .reg template is illustrative. The script creates the key itself. It refuses existing directories or registrations.
+The installer copies the binaries into Program Files, creates the automatic LocalSystem service DraftService, and registers the absolute native manifest path as the default value of `HKCU\Software\Mozilla\NativeMessagingHosts\draft_host`. The Firefox manifest allows only `draft@local.dev`. Chrome uses a separate manifest at `chrome_host.json` and a separate HKCU registration under Google\Chrome\NativeMessagingHosts\draft_host. The .reg template is illustrative. The script creates the key itself. It refuses existing directories or registrations.
 
 Check `Get-Service DraftService`, `sc.exe qc DraftService` and `(Get-Item HKCU:\Software\Mozilla\NativeMessagingHosts\draft_host).GetValue('')`.
+
+### Google Chrome
+
+1. Run `build.ps1` and install the matching Windows service. If upgrading, finish active jobs first and follow the removal instructions below. Keep the retained data backed up. Update Firefox too, since older extensions cannot control scoped private jobs.
+2. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `dist\chrome`. Keep the folder in place. After rebuilding, click **Reload** on the extension card.
+3. Verify the local ID is `fmpjgcbhlkpcfgdfmjhmnllhppjnhikn`. Pin Draft and open the popup. A connection failure leaves downloads in Chrome. To use Incognito, enable **Allow in Incognito** under **Details**.
+4. Leave site access enabled for the downloads you want Draft to handle. Only install a trusted build. Draft observes outgoing requests, including cookies and authorization headers, and sends eligible download details to the local Windows service. It keeps the recent request cache in memory only.
+
+**Store distribution.** Upload `dist\draft-chrome-store.zip` through the Chrome Web Store developer dashboard. The archive omits the public key used for the unpacked build. Once the dashboard assigns the extension ID, pass `-ChromeStoreId <id>` to the installer or run `.\installer\chrome-host.ps1 -ChromeStoreId <id>` as the installing administrator on a matching installation. Use only the ID of your verified listing. This registers both exact origins. Use one build per profile to avoid competing handoffs. The ZIP does not include the Windows service. Publishing requires a separate listing, privacy disclosures and review.
 
 ### Firefox
 
 Visit `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select `extension\manifest.json`. Pin Draft. Grant private-window access in about:addons if desired. Only grant access if you trust this build. It reads sensitive request headers and cookies.
 
 A [temporary installation](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) lasts until removal or Firefox restart. For persistent installation in standard Firefox use a Mozilla-signed package. Check [Mozilla's signing guidance](https://support.mozilla.org/en-US/kb/add-on-signing-in-firefox) and applicable policies before using Developer Edition or an eligible ESR build. A deployment policy alone may not allow unsigned extensions.
+
+### Controls and privacy
+
+Regular windows share the Windows account's queue and history across browsers. Private windows can only list and control private jobs for the same browser and extension profile. The service checks the profile even for recent completion replies. A private job keeps running after its last window closes. Reopen a private window in the same profile to manage it. Clearing extension storage or switching builds can reset the profile identity. This separation applies to Draft controls, not access to files on disk or other software running as the same Windows user.
 
 Use the popup for quick controls and **Open dashboard** for the minimal view. **Advanced view** adds a rolling speed plot, per-chunk bars, queue controls, retries, the last 100 regular completions and transfer settings. The dashboard samples while visible. Private windows show private jobs only. No local HTTP server is installed.
 
@@ -69,7 +82,8 @@ For console debugging stop the service first. Make a disposable config with your
 
 ## Handoff, storage and recovery
 
-- Draft matches HTTP(S) GETs by exact URL, cookie store and private status. It keeps recent Cookie, Authorization, Referer and User-Agent headers in memory for about 30 seconds. Cookie lookup uses the same origin and store. Ambiguous requests, POSTs, blobs and missing context stay in Firefox.
+- Chrome uses split Incognito workers. Each worker matches the original HTTP(S) GET by URL within its own context and uses observed headers only. Missing request records, conflicting headers, unsafe downloads, inaccessible private profiles and failed probes silently stay in Chrome. A worker restart can discard the request record. Chrome may hide some credentials. Draft waits for the filename, probes before pausing, checks that Chrome can resume and confirms acceptance before canceling the browser copy.
+- Firefox matches HTTP(S) GETs by exact URL, cookie store and private status. It keeps recent Cookie, Authorization, Referer and User-Agent headers in memory for about 30 seconds. Cookie lookup uses the same origin and store. Ambiguous requests, POSTs, blobs and missing context stay in Firefox.
 - Firefox can turn an early pause into an unrecoverable interruption. Draft keeps the browser stream alive during probing, rechecks its state and only pauses if Firefox reports it can resume. It commits using a job ID and cancels and erases Firefox's entry after acceptance. A rejected probe leaves Firefox in control. Pending reservations expire after one minute. Single-use links may reject additional requests.
 - HEAD checks size and range support. If needed a one-byte GET reads the total from Content-Range. Unknown or under-threshold files stay in Firefox. Eligible downloads use sequential GET if ranges are ignored, return 416 or 501 or omit length. Draft checks offsets, response lengths, known strong ETags and total coverage. Verify trusted publisher checksums separately.
 - Draft uses direct HTTP(S) connections. Avoid it where a browser-only VPN or proxy is required. It rejects HTTPS downgrades and drops credentials across origins. Raw URLs, cookies and authorization headers stay out of journals and logs.
@@ -80,12 +94,13 @@ For console debugging stop the service first. Make a disposable config with your
 
 ## Acceptance checks and ER605
 
-1. With the service stopped confirm Firefox keeps a download. Start DraftService. Try a small file, a large static file, an unknown-length stream and an authenticated container download. Verify private jobs never appear in regular history.
-2. Test pause, resume, cancel and retry. Download twice under the same name and compare both with a trusted checksum using `Get-FileHash`. Repeat across volumes. Restart mid-transfer and reselect the same validated file in Firefox.
-3. Confirm both WANs are online and load balancing is enabled. Check Omada routing policies, weights and session affinity. Record each WAN's idle traffic.
-4. Compare an ordinary Firefox transfer with the same large range-capable file in Draft. Watch both WAN byte counters over the same interval and compare four versus eight workers. Keep other network traffic quiet. Only router counters establish WAN distribution.
-5. If only one WAN moves, check session affinity, CDN limits and range support. Servers that bind a session to one public IP can reject mixed paths. Stop DraftService to keep those transfers in Firefox or use a suitable routing policy.
+1. In Chrome and Firefox, check that regular windows share jobs. Start a long Incognito download and check that another Chrome profile and Firefox private windows cannot see it. Close and reopen Incognito in the original profile and check that the job remains controllable.
+2. With the service stopped confirm each browser keeps a download. Start DraftService. Try a small file, a large static file, an unknown-length stream and an authenticated container download. Verify private jobs never appear in regular history.
+3. Test pause, resume, cancel and retry. Download twice under the same name and compare both with a trusted checksum using `Get-FileHash`. Repeat across volumes. Restart mid-transfer and reselect the same validated file in Firefox.
+4. Confirm both WANs are online and load balancing is enabled. Check Omada routing policies, weights and session affinity. Record each WAN's idle traffic.
+5. Compare an ordinary Firefox transfer with the same large range-capable file in Draft. Watch both WAN byte counters over the same interval and compare four versus eight workers. Keep other network traffic quiet. Only router counters establish WAN distribution.
+6. If only one WAN moves, check session affinity, CDN limits and range support. Servers that bind a session to one public IP can reject mixed paths. Stop DraftService to keep those transfers in Firefox or use a suitable routing policy.
 
 ## Remove
 
-Disable the extension first. In the same elevated account run `.\installer\uninstall.ps1`. It deregisters the host, stops and deletes DraftService, and removes the installed executables. It retains configuration, history, staging and Downloads. Review retained Draft directories and move them aside before reinstalling. Remove the add-on separately in Firefox.
+Disable both extensions first. In the same elevated account run `.\installer\uninstall.ps1`. It deregisters the host, stops and deletes DraftService, and removes the installed executables. It retains configuration, history, staging and Downloads. Review retained Draft directories and move them aside before reinstalling. Remove the extensions separately in Firefox and Chrome.

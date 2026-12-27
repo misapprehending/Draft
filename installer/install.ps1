@@ -1,12 +1,15 @@
 #Requires -RunAsAdministrator
 param(
   [string]$DownloadsDir = (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'),
-  [string]$StagingDir = 'C:\ProgramData\Draft\staging'
+  [string]$StagingDir = 'C:\ProgramData\Draft\staging',
+  [ValidatePattern('^[a-p]{32}$')][string]$ChromeStoreId
 )
 $ErrorActionPreference = 'Stop'
+if ($ChromeStoreId -and $ChromeStoreId -cnotmatch '^[a-p]{32}$') { throw 'Invalid Chrome extension ID' }
 $bin = Join-Path $env:ProgramFiles 'Draft'
 $data = 'C:\ProgramData\Draft'
 $owner = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$chromeKey = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\draft_host'
 $key = 'HKCU:\Software\Mozilla\NativeMessagingHosts\draft_host'
 function Invoke-DraftSc {
     & sc.exe @args
@@ -32,7 +35,7 @@ function Assert-DraftDirectory([string]$Path) {
         }
     }
 }
-if ((Get-Service DraftService -ErrorAction SilentlyContinue) -or (Test-Path $key)) { throw 'Existing Draft registration found. Uninstall first.' }
+if ((Get-Service DraftService -ErrorAction SilentlyContinue) -or (Test-Path $key) -or (Test-Path $chromeKey)) { throw 'Existing Draft registration found. Uninstall first.' }
 foreach ($n in 'daemon','shim') {
     if (!(Test-Path "$PSScriptRoot\..\dist\$n.exe")) { throw 'Run build.ps1 first' }
 }
@@ -61,6 +64,7 @@ $config = @{owner_sid=$owner;downloads_dir=$DownloadsDir;staging_dir=$StagingDir
 $manifest = Get-Content "$PSScriptRoot\draft_host.json" -Raw | ConvertFrom-Json
 $manifest.path = "$bin\shim.exe"
 [IO.File]::WriteAllText("$bin\draft_host.json",($manifest | ConvertTo-Json),$utf8)
+& "$PSScriptRoot\chrome-host.ps1" -ChromeStoreId $ChromeStoreId
 # New-Service preserves the embedded executable quotes on Windows PowerShell 5.1 as well as PowerShell 7.
 New-Service -Name DraftService -BinaryPathName ('"'+$bin+'\daemon.exe"') -StartupType Automatic | Out-Null
 Invoke-DraftSc description DraftService 'Draft download manager'

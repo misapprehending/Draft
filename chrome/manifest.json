@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "109",
+  "name": "Draft",
+  "version": "1.1.0",
+  "description": "Hand large downloads to DraftService on Windows.",
+  "permissions": ["downloads", "nativeMessaging", "webRequest", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "worker.js"},
+  "incognito": "split",
+  "action": {"default_title": "Draft downloads", "default_popup": "popup.html", "default_icon": "draft.png"},
+  "icons": {"128": "draft.png"}
+}
