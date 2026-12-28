@@ -26,3 +26,22 @@ test('ignore incomplete, external and store-only assets', () => {
   ]})
   assert.deepEqual(result,{version:'v2',chrome:null,firefox:null,windows:null})
 })
+
+test('use the latest tag and verify asset redirects when GitHub rate limits the API', async t => {
+  const {onRequestGet} = await import('../site/functions/release.js')
+  const base = 'https://github.com/misapprehending/Draft/releases'
+  const originalCaches = globalThis.caches
+  globalThis.caches = {default:{match:async () => null, put:async () => {}}}
+  t.after(() => { globalThis.caches = originalCaches })
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url.startsWith('https://api.github.com/')) return new Response(null, {status:403})
+    if (url === base + '/latest') return Response.redirect(base + '/tag/v2.0.0')
+    return new Response(null, {status:url.endsWith('.xpi') ? 404 : 302})
+  })
+  const response = await onRequestGet({request:new Request('https://draft.apprehend.dev/release'), waitUntil:() => {}})
+  const result = await response.json()
+  assert.equal(result.version,'v2.0.0')
+  assert.equal(result.chrome.url,base + '/download/v2.0.0/Draft-Chrome.zip')
+  assert.equal(result.windows.name,'Draft-Windows-x64.zip')
+  assert.equal(result.firefox,null)
+})
