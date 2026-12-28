@@ -2,13 +2,17 @@ package downloader
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -16,7 +20,73 @@ var (
 	ErrAuth       = errors.New("needs_reauth")
 	errSequential = errors.New("range unavailable")
 	errChanged    = errors.New("file changed")
+	errEncoded    = errors.New("encoded response")
+	errRedirect   = errors.New("unsafe redirect")
+	errDowngrade  = errors.New("HTTPS downgrade")
+	errInvalidURL = errors.New("invalid URL")
 )
+
+type httpStatus int
+
+func (s httpStatus) Error() string { return fmt.Sprintf("HTTP %d", int(s)) }
+
+func (s httpStatus) Is(target error) bool {
+	switch s {
+	case 401, 403, 410:
+		return target == ErrAuth
+	case 416, 501:
+		return target == errSequential
+	case 412:
+		return target == errChanged
+	}
+	return false
+}
+
+// Never format arbitrary errors here. Transport and filesystem errors contain URLs or paths.
+func FailureReason(err error) string {
+	var status httpStatus
+	var dns *net.DNSError
+	var cert *tls.CertificateVerificationError
+	var errno syscall.Errno
+	var network net.Error
+	switch {
+	case errors.As(err, &status):
+		return status.Error()
+	case errors.Is(err, errRedirect):
+		return errRedirect.Error()
+	case errors.Is(err, errDowngrade):
+		return errDowngrade.Error()
+	case errors.Is(err, errInvalidURL):
+		return errInvalidURL.Error()
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timed out"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, errChanged):
+		return "resource changed or invalid range"
+	case errors.Is(err, errSequential):
+		return "range unavailable"
+	case errors.Is(err, errEncoded):
+		return "encoded response"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "response ended early"
+	case errors.As(err, &dns):
+		return "DNS lookup failed"
+	case errors.As(err, &cert):
+		return "TLS certificate rejected"
+	case errors.As(err, &errno):
+		return fmt.Sprintf("Windows error %d", uint32(errno))
+	case errors.As(err, &network) && network.Timeout():
+		return "timed out"
+	case errors.Is(err, os.ErrPermission):
+		return "permission denied"
+	case errors.As(err, &network):
+		return "network request failed"
+	default:
+		return "failed"
+	}
+}
+func ProbeReason(err error) string { return "Probe " + FailureReason(err) }
 
 type Source struct {
 	URL     string
@@ -31,11 +101,11 @@ type Remote struct {
 
 func redirect(r *http.Request, via []*http.Request) error {
 	if len(via) >= 8 || r.URL.User != nil {
-		return errors.New("unsafe redirect")
+		return errRedirect
 	}
 	prev := via[len(via)-1].URL
 	if prev.Scheme == "https" && r.URL.Scheme != "https" {
-		return errors.New("downgrade")
+		return errDowngrade
 	}
 	// Go can restore original headers on later hops. Once outside the
 	// original origin, never restore credentials or an automatic Referer.
@@ -53,7 +123,7 @@ func redirect(r *http.Request, via []*http.Request) error {
 func request(ctx context.Context, s Source, method, span, tag string) (*http.Response, error) {
 	u, e := url.Parse(s.URL)
 	if e != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, errors.New("invalid URL")
+		return nil, errInvalidURL
 	}
 	r, e := http.NewRequestWithContext(ctx, method, s.URL, nil)
 	if e != nil {
@@ -85,15 +155,9 @@ func request(ctx context.Context, s Source, method, span, tag string) (*http.Res
 		if enc := res.Header.Get("Content-Encoding"); enc == "" || enc == "identity" {
 			return res, nil
 		}
-		e = errors.New("encoded response")
-	case 401, 403, 410:
-		e = ErrAuth
-	case 416, 501:
-		e = errSequential
-	case 412:
-		e = errChanged
+		e = errEncoded
 	default:
-		e = fmt.Errorf("HTTP %d", res.StatusCode)
+		e = httpStatus(res.StatusCode)
 	}
 	res.Body.Close()
 	return nil, e

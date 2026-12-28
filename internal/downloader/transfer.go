@@ -34,6 +34,7 @@ type Transfer struct {
 	Private  bool
 	Settings Settings
 	Report   func([]Chunk)
+	Diagnose func(string)
 	Resume   []Chunk // in-memory checkpoint for a paused private job
 	mu       sync.Mutex
 	journal  Journal
@@ -162,8 +163,8 @@ func (t *Transfer) fetch(ctx context.Context, f *os.File, i int, parallel bool) 
 	if parallel {
 		span = fmt.Sprintf("%d-%d", c.Next, c.End-1)
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	r, e := request(ctx, t.Source, "GET", span, t.Remote.Tag)
 	if e != nil {
 		return e
@@ -191,10 +192,13 @@ func (t *Transfer) fetch(ctx context.Context, f *os.File, i int, parallel bool) 
 	}
 	buf := make([]byte, 128*1024)
 	for c.Next < c.End {
-		idle := time.AfterFunc(45*time.Second, cancel)
+		idle := time.AfterFunc(45*time.Second, func() { cancel(context.DeadlineExceeded) })
 		n, readErr := io.ReadFull(r.Body, buf[:min(int64(len(buf)), c.End-c.Next)])
 		idle.Stop()
 		if readErr != nil {
+			if ctx.Err() != nil {
+				return context.Cause(ctx)
+			}
 			return readErr
 		}
 		if e = t.throttle(ctx, n); e != nil {
@@ -215,7 +219,7 @@ func (t *Transfer) fetch(ctx context.Context, f *os.File, i int, parallel bool) 
 		}
 	}
 	if r.ContentLength < 0 {
-		timer := time.AfterFunc(45*time.Second, cancel)
+		timer := time.AfterFunc(45*time.Second, func() { cancel(context.DeadlineExceeded) })
 		defer timer.Stop()
 		if n, e := r.Body.Read(buf[:1]); n != 0 || e != io.EOF {
 			return errChanged
@@ -229,6 +233,7 @@ func (t *Transfer) parallel(ctx context.Context, f *os.File) error {
 	var wg sync.WaitGroup
 	var once sync.Once
 	var first error
+	var worker int
 	for i := range t.journal.Chunks {
 		wg.Add(1)
 		go func() {
@@ -237,12 +242,15 @@ func (t *Transfer) parallel(ctx context.Context, f *os.File) error {
 				return
 			}
 			if e := t.fetch(ctx, f, i, true); e != nil {
-				once.Do(func() { first = e; cancel() })
+				once.Do(func() { first = e; worker = i + 1; cancel() })
 			}
 		}()
 	}
 	wg.Wait()
 	if first != nil {
+		if t.Diagnose != nil {
+			t.Diagnose(fmt.Sprintf("worker %d: %s", worker, FailureReason(first)))
+		}
 		return first
 	}
 	return ctx.Err()
@@ -286,11 +294,18 @@ func (t *Transfer) Run(ctx context.Context) error {
 				t.journal = old
 			}
 		}
+		if t.Diagnose != nil {
+			t.Diagnose(fmt.Sprintf("starting %d range workers", len(t.journal.Chunks)))
+		}
 		e = t.parallel(ctx, f)
+
 	} else {
 		e = errSequential
 	}
 	if errors.Is(e, errSequential) && ctx.Err() == nil {
+		if t.Diagnose != nil {
+			t.Diagnose("starting single stream")
+		}
 		t.reset(1)
 		if e = t.checkpoint(f, true); e != nil {
 			return e

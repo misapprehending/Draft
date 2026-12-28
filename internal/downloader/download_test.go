@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -131,7 +132,7 @@ func TestTransfers(t *testing.T) {
 			}
 			e = tr.Run(t.Context())
 			if mode == 403 {
-				if e != ErrAuth {
+				if !errors.Is(e, ErrAuth) {
 					t.Fatal(e)
 				}
 				return

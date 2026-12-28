@@ -44,6 +44,7 @@ type job struct {
 	expires time.Time
 }
 type manager struct {
+	log diagnostics
 	sync.Mutex
 	config
 	ctx       context.Context
@@ -55,6 +56,7 @@ type manager struct {
 	completed map[string]time.Time
 }
 type response struct {
+	Events       []event `json:",omitempty"`
 	OK           bool
 	Error, State string
 	Settings     dl.Settings
@@ -86,15 +88,21 @@ func (m *manager) prepare(r request, t windows.Token) response {
 	}
 	remote, e := dl.Probe(m.ctx, r.Source)
 	if e != nil {
-		return fail("Probe failed")
+		return fail(dl.ProbeReason(e))
 	}
 	if remote.Size < 0 && r.Size > 0 {
 		remote.Size = r.Size
 	}
 	m.Lock()
 	defer m.Unlock()
-	if remote.Size <= int64(m.settings.ThresholdMiB)<<20 || r.Size > 0 && remote.Size != r.Size {
-		return fail("Ineligible size")
+	if remote.Size < 0 {
+		return fail("Unknown download size")
+	}
+	if remote.Size <= int64(m.settings.ThresholdMiB)<<20 {
+		return fail("Probed size below or at threshold")
+	}
+	if r.Size > 0 && remote.Size != r.Size {
+		return fail("Browser and server sizes differ")
 	}
 	if m.ctx.Err() != nil || len(m.jobs) >= 128 {
 		return fail("Queue full")
@@ -150,7 +158,18 @@ func (m *manager) handle(r request, t windows.Token) response {
 		return fail("Unexpected profile")
 	}
 	if r.Op == "prepare" {
-		return m.prepare(r, t)
+		out := m.prepare(r, t)
+		if !r.Private && validID.MatchString(r.ID) {
+			detail := out.Error
+			if out.OK {
+				detail = "ready"
+			}
+			m.diagnostic(r.ID, "prepare", detail)
+		}
+		return out
+	}
+	if r.Op == "diagnostics" && !r.Private {
+		return m.diagnostic("", "", "")
 	}
 	m.Lock()
 	defer m.Unlock()
@@ -265,11 +284,15 @@ func (m *manager) run(ctx context.Context, j *job, s dl.Settings) {
 			j.Done += c.Next - c.Start
 		}
 	}}
+	tr.Diagnose = func(detail string) { m.record(j, "transfer", detail) }
+	stage := "transfer"
 	e := tr.Run(ctx)
 	var name string
 	if e == nil {
+		stage = "publish"
 		name, e = dl.Publish(ctx, j.token, m.Owner, filepath.Join(j.dir, "data.part"), m.Downloads, j.Name, j.Size)
 	}
+	m.recordResult(j, stage, e)
 	m.Lock()
 	defer m.Unlock()
 	j.stop()

@@ -15,16 +15,19 @@ async function scenario({chrome=false, missing=false, conflict=false, failCommit
     item.canResume = true;
   }
   let capture;
+  const event={addListener(){}};
   const browser = {
+    windows:{onCreated:event,getAll:async()=>[]}, action:{setIcon(){}},
     extension:{inIncognitoContext:privateJob},storage:{local:{get:async()=>({profile:"mock"})}},
     cookies:{getAll:async()=>[]},
-    webRequest:{onSendHeaders:{addListener:fn=>capture=fn}},
+    webRequest:{onSendHeaders:{addListener:fn=>capture=fn},onHeadersReceived:event,
+      onCompleted:event,onErrorOccurred:event},
     downloads:{
       onCreated:{addListener(){}},search:async()=>[item],
       pause:async()=>{log.push("pause");item.paused=true;item.state="interrupted";},
       resume:async()=>log.push("resume"),cancel:async()=>log.push("cancel"),erase:async()=>log.push("erase")
     },
-    runtime:{getURL:()=>chrome?"chrome-extension://mock/":"moz-extension://mock/",sendNativeMessage:async (host,msg)=>{
+    runtime:{onMessage:event,getURL:()=>chrome?"chrome-extension://mock/":"moz-extension://mock/",sendNativeMessage:async (host,msg)=>{
       assert.equal(host,"draft_host");
       assert.equal(msg.Private,privateJob);
       if(privateJob) {
@@ -42,12 +45,16 @@ async function scenario({chrome=false, missing=false, conflict=false, failCommit
       return {OK:true,Settings:{ThresholdMiB:10},State:"running"};
     }}
   };
-  const c=vm.createContext({browser,URL,crypto:require("node:crypto"),setTimeout,setInterval(){}});
+  const c=vm.createContext({browser,URL,crypto:require("node:crypto"),setTimeout,clearTimeout,setInterval(){}});
   vm.runInContext(code,c);
+  // Exclude the toolbar's independent list requests from the handoff sequence.
+  await new Promise(setImmediate);
+  log.length=0;
+  c.updateIcons=()=>{};
   if(!missing) capture({...item,method:"GET",cookieStoreId:mismatch?"other":item.cookieStoreId,
     requestHeaders:[{name:"Cookie",value:"session=test"}]});
   if(conflict) capture({...item,method:"GET",requestHeaders:[{name:"Cookie",value:"session=other"}]});
-  await c.handoff(item);
+  await c.handoff(item,{id:"test",stage:"created"});
   return log;
 }
 test("unknown size probes before cancel",async()=>assert.deepEqual(await scenario(),["list","prepare","commit","cancel","erase"]));

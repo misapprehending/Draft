@@ -1,5 +1,7 @@
 dist/
+.env.firefox.local
 *.exe
 *.part
 *.xpi
 *.test
+*.local

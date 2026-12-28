@@ -10,5 +10,12 @@
 <div id="jobs"></div>
 <aside hidden><h2>Transfer settings</h2><form><div id="fields"></div>
 <button type="submit">Save settings</button> <small>Worker, delay and rate changes apply on next start.</small></form>
+<section id="diagnostics" hidden>
+<div class="line"><h2>Download diagnostics</h2><button id="reloadLog">Refresh log</button></div>
+<p>Newest first, in local time. The same eight-character code links browser and service events.</p>
+<input id="filterLog" type="search" aria-label="Filter diagnostics" placeholder="Filter by code, stage or reason">
+<div id="logStatus" role="status"></div>
+<pre id="log" tabindex="0"></pre>
+</section>
 <h2 id="historyTitle">Recent downloads</h2><div id="history"></div></aside>
 </main></body></html>

@@ -65,6 +65,11 @@ func TestLifecycle(t *testing.T) {
 				t.Fatal("private completion leaked")
 			}
 		}
+		for _, entry := range m.handle(request{Op: "diagnostics"}, 0).Events {
+			if entry.ID == fmt.Sprintf("%032x", 1) {
+				t.Fatal("private diagnostics leak")
+			}
+		}
 		if len(m.history) != 1 {
 			t.Fatal("private history leak")
 		}
@@ -120,5 +125,45 @@ func TestPrivateOwnership(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestDiagnostics(t *testing.T) {
+	m := manager{ctx: t.Context(), config: config{Staging: t.TempDir()}}
+	m.load()
+	m.settings.ThresholdMiB = 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "HEAD" {
+			w.Header().Set("Content-Length", "600000")
+			w.Header().Set("Accept-Ranges", "bytes")
+			return
+		}
+		http.Error(w, "sensitive", 429)
+	}))
+	defer server.Close()
+	r := request{ID: strings.Repeat("a", 32), Op: "prepare", Name: "sensitive.bin"}
+	r.Source.URL = server.URL + "/sensitive"
+	r.Source.Headers = map[string]string{"Cookie": "sensitive"}
+	r.Source.Scope = "default"
+	if v := m.handle(r, 0); !v.OK {
+		t.Fatal(v)
+	}
+	r.Op = "commit"
+	if v := m.handle(r, 0); !v.OK {
+		t.Fatal(v)
+	}
+	m.wg.Wait()
+	restarted := manager{config: m.config}
+	events := restarted.handle(request{Op: "diagnostics"}, 0).Events
+	if len(events) < 4 || !strings.Contains(fmt.Sprint(events), "worker 1: HTTP 429") || !strings.Contains(events[len(events)-1].Detail, "HTTP 429") || strings.Contains(fmt.Sprint(events), "sensitive") {
+		t.Fatal(events)
+	}
+	if restarted.handle(request{Op: "private/diagnostics", Private: true, Profile: "firefox/" + r.ID}, 0).OK {
+		t.Fatal("private access")
+	}
+	restarted.log.entries = make([]event, 500)
+	restarted.diagnostic(r.ID, "prepare", "ready")
+	if len(restarted.log.entries) != 500 || restarted.log.entries[499].ID != r.ID {
+		t.Fatal("retention")
 	}
 }

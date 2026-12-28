@@ -12,7 +12,7 @@ try {
   Add-Type -AssemblyName System.IO.Compression.FileSystem
   $out = Join-Path $PSScriptRoot 'dist\chrome'
   New-Item -ItemType Directory -Force $out | Out-Null
-  $shared = 'background.js','bridge.js','dashboard.html','draft.svg','popup.html','style.css','ui.js'
+  $shared = 'background.js','bridge.js','dashboard.html','draft.svg','downloading.png','popup.html','style.css','ui.js'
   foreach ($file in $shared) { Copy-Item "extension\$file" $out }
   Copy-Item chrome\worker.js,chrome\draft.png $out
   $manifest = Get-Content chrome\manifest.json -Raw | ConvertFrom-Json

@@ -24,3 +24,6 @@ input{width:100%;margin-top:5px}
 .empty{text-align:center;padding:24px;color:#526f67}
 .popup .line{flex-wrap:wrap}.popup .line b{max-width:210px}
 canvas{padding:8px}
+#diagnostics .line{justify-content:space-between;align-items:baseline}
+#log{background:white;border:1px solid #dfe7e3;border-radius:12px;padding:14px;max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 Consolas,monospace}
+#logStatus{color:#953c26}

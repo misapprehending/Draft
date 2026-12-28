@@ -82,8 +82,8 @@ For console debugging stop the service first. Make a disposable config with your
 
 ## Handoff, storage and recovery
 
-- Chrome uses split Incognito workers. Each worker matches the original HTTP(S) GET by URL within its own context and uses observed headers only. Missing request records, conflicting headers, unsafe downloads, inaccessible private profiles and failed probes silently stay in Chrome. A worker restart can discard the request record. Chrome may hide some credentials. Draft waits for the filename, probes before pausing, checks that Chrome can resume and confirms acceptance before canceling the browser copy.
-- Firefox matches HTTP(S) GETs by exact URL, cookie store and private status. It keeps recent Cookie, Authorization, Referer and User-Agent headers in memory for about 30 seconds. Cookie lookup uses the same origin and store. Ambiguous requests, POSTs, blobs and missing context stay in Firefox.
+- Chrome uses split Incognito workers. Each worker matches the original HTTP(S) GET by URL within its own context and uses observed headers only. Missing request records, conflicting headers, unsafe downloads, inaccessible private profiles and failed probes stay in Chrome. A worker restart can discard the request record. Chrome may hide some credentials. Draft waits for the filename, probes before pausing, checks that Chrome can resume and confirms acceptance before canceling the browser copy.
+- Firefox matches HTTP(S) GETs by exact URL, cookie store and private status. It keeps recent Cookie, Authorization, Referer and User-Agent headers in memory for about 30 seconds, with the active attachment exception described below. Cookie lookup uses the same origin and store. Ambiguous requests, POSTs, blobs and missing context stay in Firefox.
 - Firefox can turn an early pause into an unrecoverable interruption. Draft keeps the browser stream alive during probing, rechecks its state and only pauses if Firefox reports it can resume. It commits using a job ID and cancels and erases Firefox's entry after acceptance. A rejected probe leaves Firefox in control. Pending reservations expire after one minute. Single-use links may reject additional requests.
 - HEAD checks size and range support. If needed a one-byte GET reads the total from Content-Range. Unknown or under-threshold files stay in Firefox. Eligible downloads use sequential GET if ranges are ignored, return 416 or 501 or omit length. Draft checks offsets, response lengths, known strong ETags and total coverage. Verify trusted publisher checksums separately.
 - Draft uses direct HTTP(S) connections. Avoid it where a browser-only VPN or proxy is required. It rejects HTTPS downgrades and drops credentials across origins. Raw URLs, cookies and authorization headers stay out of journals and logs.
@@ -91,6 +91,36 @@ For console debugging stop the service first. Make a disposable config with your
 - Private progress stays in memory. File bytes still touch disk. Abandoned private staging is removed on cancellation, failure and shutdown, with a startup sweep for crash leftovers. Closing a private window does not stop an accepted service job. Completed files remain in Downloads. This is not secure erasure.
 - Windows MoveFileEx without replacement retries conflicts as name (1).ext. On ERROR_NOT_SAME_DEVICE the service copies to a unique .part in Downloads, checks byte count, flushes, closes and renames there before removing staging. A power failure during copying can leave an orphan .draft-*.part in Downloads.
 - Files get an Internet Zone 3 marker. Defender and Controlled Folder Access may scan, delay or block unsigned binaries or completed files. Check Windows Security protection history and folder permissions. Keep protection enabled and avoid broad exclusions.
+
+## Diagnose a missed or failed download
+
+Install the updated service and extension. Open **Draft → Open dashboard → Advanced view → Download diagnostics**.
+Click **Refresh log** after reproducing the problem. Search by the eight-character job code,
+browser download number, stage or reason. Times display in local time. The browser log
+works even if the service is offline. Older service builds cannot return service diagnostics.
+
+- The extension keeps the last 500 events in profile-local storage under `diagnostics`.
+  The service keeps its last 500 in `diagnostics.json` under the configured staging directory.
+  These logs include timestamps, IDs, sizes, stages and sanitized outcomes. They exclude
+  private downloads, addresses, filenames, credentials and raw exceptions.
+- An observed download followed by a skip stayed with the browser. Check the reason,
+  including the request method, cookie context, size threshold or probe result.
+  If there is no observation, check extension access and whether the browser emitted
+  a download event. Clearing extension data or reaching the retention limit removes old evidence.
+- For an accepted download, follow the same code through preparation, range workers,
+  any single-stream fallback and publication. A worker HTTP status identifies the
+  response from the server. A connection closing early does not establish why it closed.
+- Both browsers retain up to 32 unambiguous active GET attachment records in memory for
+  up to two minutes from request start, even if the normal 30-second or 512-request cache
+  rolls over. Completion, error, a newer matching request or a background restart removes
+  the extended record. A delayed filename gets up to two seconds to appear.
+  A blob URL points to browser-managed data. Draft cannot reconstruct a replayable GET
+  from it or from the completed file's Windows zone marker. Use a direct HTTP(S) download
+  link if the site offers one. Draft never guesses a source from unrelated network activity.
+
+For live debugging, inspect Draft in Firefox at `about:debugging#/runtime/this-firefox`
+or click its service worker in Chrome at `chrome://extensions`. Filter the console
+for `Draft handoff`. Run `node --test tests/background.test.js` for simulated browser checks.
 
 ## Acceptance checks and ER605
 

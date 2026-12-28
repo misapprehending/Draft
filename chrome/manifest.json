@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "minimum_chrome_version": "109",
   "name": "Draft",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Hand large downloads to DraftService on Windows.",
   "permissions": ["downloads", "nativeMessaging", "webRequest", "storage"],
   "host_permissions": ["http://*/*", "https://*/*"],
