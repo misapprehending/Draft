@@ -17,6 +17,8 @@ Draft is a download manager for Windows 11 x64, Chrome and Firefox. The browser 
 
 3. Pin Draft and open the popup to confirm the service is connected.
 
+To upgrade, finish outstanding jobs (including private downloads), close the browser and rerun the same command. It preserves settings and history and saves previous files under `%ProgramFiles%\Draft-backup-<id>`. Update the browser extension separately. The manual ZIP installer is for fresh installs only.
+
 For manual installation, extract `Draft-Windows-x64.zip` and run `.\installer\install.ps1` from the extracted folder in elevated PowerShell. To remove the service, finish active jobs, disable the extensions and run `.\installer\uninstall.ps1` from the same package. [Review retained files before reinstalling](docs/development.md#remove).
 
 ## Privacy and permissions

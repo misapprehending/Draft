@@ -32,8 +32,8 @@
 <details open><summary>Add the browser extension</summary>
 <p><b>Chrome</b> · Extract the Chrome ZIP to a permanent folder. Open <code>chrome://extensions</code>, enable Developer mode and choose Load unpacked. Select the folder containing manifest.json.</p>
 <p><b>Firefox</b> · Open the signed XPI in Firefox and approve the installation.</p></details>
-<details open><summary>Install the Windows service</summary>
-<p>Open 64-bit PowerShell as administrator under your browser account. <a href="/install.ps1">Review the script</a> before running it.</p>
+<details open><summary>Install or update the Windows service</summary>
+<p>Open 64-bit PowerShell as administrator under your browser account. <a href="/install.ps1">Review the script</a> before running it. Run the same command to upgrade after finishing downloads. Your settings and history stay in place.</p>
 <div class="command"><code id="command">irm https://draft.apprehend.dev/install.ps1 | iex</code><button type="button" id="copy">Copy</button></div>
 <p>For manual setup, <a id="windows" href="https://github.com/misapprehending/Draft/releases/latest">find the Windows x64 ZIP on GitHub ↗</a>, extract it and run <code>.\installer\install.ps1</code> from that folder.</p></details>
 <details><summary>Check your connection</summary>
