@@ -1,4 +1,4 @@
-// Run with node --test installer/handoff.test.cjs. No browser profile or network needed.
+// Run with node --test tests/handoff.test.cjs. No browser profile or network needed.
 const {test} = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
@@ -75,5 +75,5 @@ test("Chrome registration matches unpacked public key",()=>{
   const key=fs.readFileSync(require.resolve("../chrome/public.key"),"utf8");
   const digest=require("node:crypto").createHash("sha256").update(Buffer.from(key,"base64")).digest("hex");
   const id=digest.slice(0,32).replace(/./g,n=>String.fromCharCode(97+parseInt(n,16)));
-  assert.ok(fs.readFileSync(require.resolve("./chrome-host.ps1"),"utf8").includes("chrome-extension://"+id+"/"));
+  assert.ok(fs.readFileSync(require.resolve("../installer/chrome-host.ps1"),"utf8").includes("chrome-extension://"+id+"/"));
 });

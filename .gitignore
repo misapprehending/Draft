@@ -1,7 +1,30 @@
-dist/
-.env.firefox.local
-*.exe
-*.part
-*.xpi
-*.test
+# Local credentials and signing state
+.env
+.env.*
 *.local
+*.pem
+*.pfx
+*.p12
+.amo-upload-uuid
+.dev.vars*
+
+# Build and release output
+/dist/
+web-ext-artifacts/
+*.zip
+*.xpi
+*.crx
+*.exe
+*.test
+*.part
+*.log
+coverage.out
+node_modules/
+.wrangler/
+__pycache__/
+
+# Editors and OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

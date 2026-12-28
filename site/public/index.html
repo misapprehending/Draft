@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft — Parallel downloads for Windows</title>
+<meta name="description" content="Download large files over multiple connections with Draft for Chrome and Firefox on Windows 11.">
+<link rel="icon" href="draft.svg">
+<link rel="stylesheet" href="style.css">
+<script src="release.js" defer></script>
+</head>
+<body>
+<div class="top">
+<header><a class="brand" href="./"><img src="draft.svg" alt="">Draft</a>
+<nav><a href="#setup">Installation</a><a class="github" href="https://github.com/misapprehending/Draft"><img src="Github.svg" alt="">GitHub ↗</a></nav></header>
+<main>
+<div class="copy">
+<div id="status" role="status">Checking latest release</div>
+<h1>Download<br>in <em>parallel.</em></h1>
+<p>Draft splits large downloads across multiple connections, then puts the pieces back together on your Windows PC.</p>
+<div class="buttons">
+<a id="chrome" href="https://github.com/misapprehending/Draft/releases/latest"><img src="Chrome.svg" alt=""><span>Chrome releases</span></a>
+<a id="firefox" href="https://github.com/misapprehending/Draft/releases/latest"><img src="FirefoxBrowser.svg" alt=""><span>Firefox releases</span></a>
+</div>
+<small><img src="Windows.svg" alt=""> Requires Windows 11 x64 and <a href="#setup">DraftService</a></small>
+</div>
+<img class="art" src="parallel.svg" alt="">
+</main></div>
+<section id="setup">
+<div><div class="label">INSTALLATION</div><h2>Get started</h2></div>
+<div class="steps">
+<details open><summary>Add the browser extension</summary>
+<p><b>Chrome</b> · Extract the Chrome ZIP to a permanent folder. Open <code>chrome://extensions</code>, enable Developer mode and choose Load unpacked. Select the folder containing manifest.json.</p>
+<p><b>Firefox</b> · Open the signed XPI in Firefox and approve the installation.</p></details>
+<details open><summary>Install the Windows service</summary>
+<p>Open 64-bit PowerShell as administrator under your browser account. <a href="/install.ps1">Review the script</a> before running it.</p>
+<div class="command"><code id="command">irm https://draft.apprehend.dev/install.ps1 | iex</code><button type="button" id="copy">Copy</button></div>
+<p>For manual setup, <a id="windows" href="https://github.com/misapprehending/Draft/releases/latest">find the Windows x64 ZIP on GitHub ↗</a>, extract it and run <code>.\installer\install.ps1</code> from that folder.</p></details>
+<details><summary>Check your connection</summary>
+<p>Pin Draft, open the extension and check that it connects to DraftService. Grant site access for the downloads you want Draft to handle. Draft can read cookies and authorization headers to pass authenticated downloads to the local service.</p></details>
+</div></section>
+<footer><a class="brand" href="./"><img src="draft.svg" alt="">Draft</a><a href="https://github.com/misapprehending/Draft/releases">Release history ↗</a></footer>
+</body></html>
